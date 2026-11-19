@@ -11,6 +11,7 @@
   --accent:#0f6e74; --accent-ink:#ffffff; --accent-soft:#d9eeef;
   --lane-acq:#4f56c9; --lane-work:#b7791f; --lane-4us:#2f8a57; --lane-personal:#c2456b;
   --crit:#c6362c; --crit-soft:#fbe3e0; --warn:#a76300; --warn-soft:#fbefd9; --ok:#2f8a57; --ok-soft:#dff2e7;
+  --own-me:#3d4a59; --own-us:#0f6e74; --own-claude:#b8561a; --own-claude-soft:#f8e6d9; --own-me-soft:#e3e8ee;
   --shadow:0 1px 2px rgba(22,32,43,.06),0 8px 24px rgba(22,32,43,.06);
   --f-display:"Schibsted Grotesk",ui-sans-serif,system-ui,sans-serif;
   --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -23,6 +24,7 @@
   --accent:#4fb6bc; --accent-ink:#06191b; --accent-soft:#163338;
   --lane-acq:#8d93ff; --lane-work:#e3a64b; --lane-4us:#5fc48a; --lane-personal:#f07b9c;
   --crit:#ff7b70; --crit-soft:#3a1d1b; --warn:#f0b35a; --warn-soft:#382a14; --ok:#5fc48a; --ok-soft:#173225;
+  --own-me:#c3ccd6; --own-us:#4fb6bc; --own-claude:#f0935a; --own-claude-soft:#3a2416; --own-me-soft:#26303a;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
   color-scheme:dark;
 }}
@@ -32,6 +34,7 @@
   --accent:#4fb6bc; --accent-ink:#06191b; --accent-soft:#163338;
   --lane-acq:#8d93ff; --lane-work:#e3a64b; --lane-4us:#5fc48a; --lane-personal:#f07b9c;
   --crit:#ff7b70; --crit-soft:#3a1d1b; --warn:#f0b35a; --warn-soft:#382a14; --ok:#5fc48a; --ok-soft:#173225;
+  --own-me:#c3ccd6; --own-us:#4fb6bc; --own-claude:#f0935a; --own-claude-soft:#3a2416; --own-me-soft:#26303a;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
   color-scheme:dark;
 }
@@ -59,6 +62,21 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .stat.crit .v{color:var(--crit)} .stat.warn .v{color:var(--warn)} .stat.acc .v{color:var(--accent)}
 button.stat:hover{background:var(--surface-2)}
 button.stat[aria-pressed="true"]{background:var(--accent-soft)}
+
+/* Who does it */
+.owners{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.own{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:12px 14px;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline}
+.own:hover{border-color:var(--faint)}
+.own[aria-pressed="true"]{border-color:var(--oc);box-shadow:inset 0 0 0 1px var(--oc)}
+.own .who{font-family:var(--f-display);font-weight:700;font-size:16px;color:var(--oc);letter-spacing:-.01em}
+.own .cnt{font-family:var(--f-display);font-weight:700;font-size:24px;font-variant-numeric:tabular-nums;grid-row:span 2}
+.own .what{font-size:12px;color:var(--muted)}
+.own .p1{grid-column:1/-1;font-size:11.5px;color:var(--faint)}
+.ob{font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;white-space:nowrap;border:1px solid transparent}
+.ob.me{background:var(--own-me-soft);color:var(--own-me)}
+.ob.us{background:var(--accent-soft);color:var(--own-us)}
+.ob.claude{background:var(--own-claude-soft);color:var(--own-claude)}
+.why{font-size:12.5px;color:var(--muted);margin-top:6px}
 
 /* Lanes */
 .lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
@@ -179,6 +197,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
   .summary{grid-template-columns:repeat(2,minmax(0,1fr))}
   .lanes{grid-template-columns:repeat(2,minmax(0,1fr))}
   .lanes .lane:first-child{grid-column:1/-1}
+  .owners{grid-template-columns:minmax(0,1fr)}
   .brand h1{font-size:23px}
   .drawer{width:100%;border-left:0}
 }
@@ -198,6 +217,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
   </header>
 
   <section class="summary" id="summary" aria-label="Summary"></section>
+  <nav class="owners" id="owners" aria-label="Who does it"></nav>
   <nav class="lanes" id="lanes" aria-label="Hour types"></nav>
 
   <div class="tools">
@@ -206,6 +226,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     <div class="chips" id="prio" role="group" aria-label="Priority filter"></div>
     <select class="chip" id="sort" aria-label="Sort tasks">
       <option value="priority">Sort: priority</option>
+      <option value="owner">Group: who does it</option>
       <option value="due">Sort: due date</option>
       <option value="updated">Sort: recently updated</option>
       <option value="created">Sort: oldest first</option>
@@ -248,12 +269,18 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     personal: {label:"Personal",        hint:"Family & admin · daily",     color:"--lane-personal"},
   };
   const PRIOS = ["P1","P2","P3","P4"];
+  const OWNERS = {
+    me:     {label:"You",      long:"Only you",  what:"Your logins, your call, or in person", color:"--own-me"},
+    us:     {label:"Together", long:"Together",  what:"I do the heavy lifting, you give access or decide", color:"--own-us"},
+    claude: {label:"Claude",   long:"Claude",    what:"I can finish these with your connected tools", color:"--own-claude"},
+  };
+  const ownerOf = (t) => OWNERS[t.owner] ? t.owner : "us";
   const PRIO_RANK = {P1:1,P2:2,P3:3,P4:4};
   const DAY = 86400000;
 
   const S = {
     tasks: new Map(), agents: [], meta: null,
-    lane: "all", prio: new Set(), q: "", sort: "priority", quick: null,
+    lane: "all", owner: "all", prio: new Set(), q: "", sort: "priority", quick: null,
     open: null, expanded: new Set(), canWrite: null, db: null,
     loaded: false, unreachable: false,
   };
@@ -263,7 +290,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     get(k, d){ try { const v = localStorage.getItem("tcc:"+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v){ try { localStorage.setItem("tcc:"+k, JSON.stringify(v)); } catch {} },
   };
-  S.lane = pref.get("lane", "all"); S.sort = pref.get("sort", "priority");
+  S.lane = pref.get("lane", "all"); S.sort = pref.get("sort", "priority"); S.owner = pref.get("owner", "all");
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -306,6 +333,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     const q = S.q.trim().toLowerCase();
     let arr = [...S.tasks.values()];
     if (S.lane !== "all") arr = arr.filter(t => t.hour === S.lane);
+    if (S.owner !== "all") arr = arr.filter(t => ownerOf(t) === S.owner);
     if (S.prio.size) arr = arr.filter(t => S.prio.has(eff(t).priority));
     if (S.quick === "p1") arr = arr.filter(t => eff(t).priority === "P1");
     if (S.quick === "overdue") arr = arr.filter(t => dueState(t) === "overdue");
@@ -318,6 +346,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     const byT = (a,b) => a.title.localeCompare(b.title);
     const cmp = {
       priority: (a,b) => byP(a,b) || byDue(a,b) || byT(a,b),
+      owner: (a,b) => byP(a,b) || byDue(a,b) || byT(a,b),
       due: (a,b) => byDue(a,b) || byP(a,b) || byT(a,b),
       updated: (a,b) => new Date(b.updated||0) - new Date(a.updated||0),
       created: (a,b) => new Date(a.created||0) - new Date(b.created||0),
@@ -358,6 +387,18 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     $("lanes").innerHTML = html;
   }
 
+  function renderOwners(){
+    const base = [...S.tasks.values()].filter(t => S.lane === "all" || t.hour === S.lane);
+    $("owners").innerHTML = Object.entries(OWNERS).map(([k,O]) => {
+      const list = base.filter(t => ownerOf(t) === k);
+      const p1 = list.filter(t => eff(t).priority === "P1").length;
+      return `<button class="own" data-owner="${k}" aria-pressed="${S.owner===k}" style="--oc:var(${O.color})">
+        <span class="who">${O.long}</span><span class="cnt">${list.length}</span>
+        <span class="what">${O.what}</span>
+        <span class="p1">${p1} of them P1${S.lane!=="all" ? " · " + LANES[S.lane].label : ""}</span></button>`;
+    }).join("");
+  }
+
   function renderPrio(){
     $("prio").innerHTML = PRIOS.map(p => `<button class="chip" data-prio="${p}" aria-pressed="${S.prio.has(p)}">${p}</button>`).join("");
     $("sort").value = S.sort;
@@ -369,7 +410,9 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       ds === "overdue" ? `<span class="badge crit">Overdue · ${fmtDate(t.due)}</span>` :
       ds === "soon" ? `<span class="badge warn">Due ${fmtDate(t.due)}</span>` :
       `<span class="tag mono">Due ${fmtDate(t.due)}</span>`;
+    const ow = ownerOf(t);
     const bits = [
+      S.owner === "all" && S.sort !== "owner" ? `<span class="ob ${ow}">${OWNERS[ow].label}</span>` : "",
       S.lane === "all" ? `<span class="tag lane" style="--lc:${laneVar(t.hour)}"><i></i>${LANES[t.hour]?.label || "Other"}</span>` : "",
       dueBadge,
       t.chunksRemaining ? `<span class="tag mono">${mins(t.chunksRemaining)} left</span>` : "",
@@ -401,14 +444,17 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       $("list-sub").textContent = ""; return;
     }
     const rows = filtered();
-    const laneLabel = S.lane === "all" ? "All hour types" : LANES[S.lane].label;
+    const laneLabel = (S.lane === "all" ? "All hour types" : LANES[S.lane].label) + (S.owner !== "all" ? " · " + OWNERS[S.owner].long : "");
     $("list-h").textContent = laneLabel;
     $("list-sub").textContent = `${rows.length} shown`;
     if (!rows.length) { list.innerHTML = `<div class="state"><h3>Nothing matches</h3>Clear the search or filters to see more tasks.</div>`; return; }
 
     // group: by lane in "All", by priority within a lane
     const groups = new Map();
-    if (S.lane === "all" && S.sort === "priority") {
+    if (S.sort === "owner") {
+      for (const k of Object.keys(OWNERS)) groups.set("o:" + k, []);
+      rows.forEach(t => groups.get("o:" + ownerOf(t)).push(t));
+    } else if (S.lane === "all" && S.sort === "priority") {
       for (const k of Object.keys(LANES)) groups.set(k, []);
       rows.forEach(t => (groups.get(t.hour) || groups.set(t.hour, []).get(t.hour)).push(t));
     } else if (S.sort === "priority") {
@@ -420,7 +466,10 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     let html = "";
     for (const [k, arr] of groups) {
       if (!arr.length) continue;
-      if (k !== "_") {
+      if (k.startsWith("o:")) {
+        const O = OWNERS[k.slice(2)];
+        html += `<div class="group-h" style="--lc:var(${O.color})"><i></i>${O.long} · ${O.what}<span class="n">${arr.length}</span></div>`;
+      } else if (k !== "_") {
         const isLane = !!LANES[k];
         html += `<div class="group-h" style="--lc:${isLane ? laneVar(k) : "var(--faint)"}">${isLane ? "<i></i>" + LANES[k].label : "Priority " + k}<span class="n">${arr.length}</span></div>`;
       }
@@ -494,6 +543,9 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
           <dt>Created</dt><dd>${fmtDate(t.created)}</dd>
           <dt>Updated</dt><dd>${fmtDate(t.updated)} · ${ago(t.updated)}</dd>
         </dl>
+        <div><div class="sec-l">Who does it</div>
+          <div class="seg" role="group" aria-label="Who does it">${Object.entries(OWNERS).map(([k,O])=>`<button data-setowner="${k}" aria-pressed="${ownerOf(t)===k}" ${ro?"disabled":""} style="font-family:var(--f-body)">${O.label}</button>`).join("")}</div>
+          ${t.ownerWhy ? `<div class="why">${esc(t.ownerWhy)}</div>` : ""}</div>
         <div><div class="sec-l">Priority</div>
           <div class="seg" role="group" aria-label="Priority">${PRIOS.map(pp=>`<button data-setprio="${pp}" aria-pressed="${e.priority===pp}" ${ro?"disabled":""}>${pp}</button>`).join("")}</div></div>
         <div class="row">
@@ -509,7 +561,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     if (ta) ta.addEventListener("change", () => write(t.id, {myNote: ta.value.trim()}, "Note saved"));
   }
 
-  function render(){ renderSync(); renderSummary(); renderLanes(); renderPrio(); renderList(); renderRail(); renderDrawer(); }
+  function render(){ renderSync(); renderSummary(); renderOwners(); renderLanes(); renderPrio(); renderList(); renderRail(); renderDrawer(); }
 
   /* ---------- writes ---------- */
   let toastTimer;
@@ -541,7 +593,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
 
   /* ---------- events ---------- */
   document.addEventListener("click", (ev) => {
-    const el = ev.target.closest("[data-star],[data-open],[data-lane],[data-prio],[data-quick],[data-expand],[data-close],[data-setprio],[data-done],[data-undo]");
+    const el = ev.target.closest("[data-star],[data-open],[data-lane],[data-owner],[data-prio],[data-quick],[data-expand],[data-close],[data-setprio],[data-setowner],[data-done],[data-undo]");
     if (!el) return;
     if (el.dataset.star !== undefined) {
       ev.stopPropagation();
@@ -552,11 +604,13 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       return;
     }
     if (el.dataset.lane !== undefined) { S.lane = el.dataset.lane; S.quick = null; S.expanded.clear(); pref.set("lane", S.lane); return render(); }
+    if (el.dataset.owner !== undefined) { S.owner = S.owner === el.dataset.owner ? "all" : el.dataset.owner; S.expanded.clear(); pref.set("owner", S.owner); return render(); }
     if (el.dataset.prio !== undefined) { const p = el.dataset.prio; S.prio.has(p) ? S.prio.delete(p) : S.prio.add(p); return render(); }
-    if (el.dataset.quick !== undefined) { const q = el.dataset.quick || null; S.quick = S.quick === q ? null : q; if (!q) { S.lane = "all"; S.prio.clear(); S.q = ""; $("q").value = ""; pref.set("lane","all"); } return render(); }
+    if (el.dataset.quick !== undefined) { const q = el.dataset.quick || null; S.quick = S.quick === q ? null : q; if (!q) { S.lane = "all"; S.owner = "all"; S.prio.clear(); S.q = ""; $("q").value = ""; pref.set("lane","all"); pref.set("owner","all"); } return render(); }
     if (el.dataset.expand !== undefined) { S.expanded.add(el.dataset.expand); return renderList(); }
     if (el.dataset.close !== undefined) { S.open = null; return renderDrawer(); }
     const t = S.open && S.tasks.get(S.open);
+    if (el.dataset.setowner !== undefined && t) return write(t.id, {owner: el.dataset.setowner}, `Moved to ${OWNERS[el.dataset.setowner].long}`);
     if (el.dataset.setprio !== undefined && t) return queue(t, {priority: el.dataset.setprio}, `Priority ${el.dataset.setprio} queued for Reclaim`);
     if (el.dataset.done !== undefined && t) return queue(t, {status: "COMPLETE"}, "Marked done. Queued for Reclaim");
     if (el.dataset.undo !== undefined && t) return write(t.id, {pending: null}, "Change cleared");
