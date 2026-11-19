@@ -1,0 +1,602 @@
+<title>Task Command Center</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a command bar, a summary strip, four hour-type lanes as tabs, then the task list beside a rail (Focus · Needs attention · Agents). Stacks to one column on phones. */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --surface-2:#eaeef2; --line:#d8dee5;
+  --fg:#16202b; --muted:#5b6876; --faint:#8a96a3;
+  --accent:#0f6e74; --accent-ink:#ffffff; --accent-soft:#d9eeef;
+  --lane-acq:#4f56c9; --lane-work:#b7791f; --lane-4us:#2f8a57; --lane-personal:#c2456b;
+  --crit:#c6362c; --crit-soft:#fbe3e0; --warn:#a76300; --warn-soft:#fbefd9; --ok:#2f8a57; --ok-soft:#dff2e7;
+  --shadow:0 1px 2px rgba(22,32,43,.06),0 8px 24px rgba(22,32,43,.06);
+  --f-display:"Schibsted Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1418; --surface:#161d23; --surface-2:#1d262e; --line:#2a3540;
+  --fg:#e6ecf1; --muted:#9eabb8; --faint:#6f7d8a;
+  --accent:#4fb6bc; --accent-ink:#06191b; --accent-soft:#163338;
+  --lane-acq:#8d93ff; --lane-work:#e3a64b; --lane-4us:#5fc48a; --lane-personal:#f07b9c;
+  --crit:#ff7b70; --crit-soft:#3a1d1b; --warn:#f0b35a; --warn-soft:#382a14; --ok:#5fc48a; --ok-soft:#173225;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0f1418; --surface:#161d23; --surface-2:#1d262e; --line:#2a3540;
+  --fg:#e6ecf1; --muted:#9eabb8; --faint:#6f7d8a;
+  --accent:#4fb6bc; --accent-ink:#06191b; --accent-soft:#163338;
+  --lane-acq:#8d93ff; --lane-work:#e3a64b; --lane-4us:#5fc48a; --lane-personal:#f07b9c;
+  --crit:#ff7b70; --crit-soft:#3a1d1b; --warn:#f0b35a; --warn-soft:#382a14; --ok:#5fc48a; --ok-soft:#173225;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45}
+.wrap{max-width:1280px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,.task:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+/* Command bar */
+.bar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.brand h1{font-family:var(--f-display);font-weight:800;font-size:28px;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.sync{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dot.live{background:var(--ok)} .dot.stale{background:var(--warn)}
+
+/* Summary strip */
+.summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.stat{background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:2px;text-align:left;border:0}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.stat .v{font-family:var(--f-display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat .s{font-size:12px;color:var(--faint)}
+.stat.crit .v{color:var(--crit)} .stat.warn .v{color:var(--warn)} .stat.acc .v{color:var(--accent)}
+button.stat:hover{background:var(--surface-2)}
+button.stat[aria-pressed="true"]{background:var(--accent-soft)}
+
+/* Lanes */
+.lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.lane{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:6px;position:relative}
+.lane:hover{border-color:var(--faint)}
+.lane[aria-pressed="true"]{border-color:var(--lc,var(--accent));box-shadow:inset 0 0 0 1px var(--lc,var(--accent))}
+.lane .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lane .name{font-weight:600;font-size:13px;display:flex;align-items:center;gap:7px;min-width:0}
+.lane .name i{width:9px;height:9px;border-radius:3px;background:var(--lc,var(--fg));flex:none}
+.lane .count{font-family:var(--f-display);font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.lane .hint{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbar{display:flex;height:5px;border-radius:3px;overflow:hidden;background:var(--surface-2)}
+.pbar span{display:block;height:100%}
+.pbar .p1{background:var(--crit)} .pbar .p2{background:var(--warn)} .pbar .p3{background:var(--accent)} .pbar .p4{background:var(--faint)}
+
+/* Toolbar */
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.search{flex:1 1 240px;min-width:0;position:relative}
+.search input{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;padding:9px 12px 9px 32px;font:inherit}
+.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--faint)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+select.chip{appearance:none;padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+
+/* Main grid */
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+.panel-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.panel-h h2{font-family:var(--f-display);font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em}
+.panel-h .sub{font-size:12px;color:var(--muted)}
+.group-h{display:flex;align-items:center;gap:8px;padding:10px 14px 6px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--surface-2);border-top:1px solid var(--line)}
+.group-h:first-child{border-top:0}
+.group-h i{width:8px;height:8px;border-radius:2px;background:var(--lc,var(--faint))}
+.group-h .n{margin-left:auto;font-family:var(--f-mono);letter-spacing:0}
+
+.task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;position:relative}
+.group-h + .task{border-top:0}
+.task:hover{background:var(--surface-2)}
+.task::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--lc,transparent)}
+.task.done-q{opacity:.55}
+.task.done-q .t{text-decoration:line-through}
+.pp{font-family:var(--f-mono);font-size:11px;font-weight:500;border-radius:5px;padding:2px 6px;margin-top:1px;border:1px solid var(--line);color:var(--muted)}
+.pp.P1{background:var(--crit);border-color:var(--crit);color:#fff}
+.pp.P2{background:var(--warn-soft);border-color:transparent;color:var(--warn)}
+.pp.P3{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.task .t{font-weight:500;overflow-wrap:anywhere}
+.meta{grid-column:2;display:flex;flex-wrap:wrap;gap:6px 10px;font-size:12px;color:var(--muted);align-items:center}
+.tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.tag.lane i{width:7px;height:7px;border-radius:2px;background:var(--lc)}
+.badge{font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.badge.crit{background:var(--crit-soft);color:var(--crit)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.acc{background:var(--accent-soft);color:var(--accent)}
+.badge.mute{background:var(--surface-2);color:var(--muted)}
+.star{border:0;background:none;padding:2px;color:var(--faint);line-height:0;border-radius:6px}
+.star svg{width:18px;height:18px}
+.star[aria-pressed="true"]{color:var(--warn)}
+.star[aria-pressed="true"] svg path{fill:currentColor}
+.star:hover{color:var(--warn)}
+.more{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px;color:var(--accent);font-weight:600;font-size:13px}
+
+/* Rail */
+.rail{display:flex;flex-direction:column;gap:18px;min-width:0}
+.mini{display:flex;gap:10px;align-items:flex-start;padding:9px 14px;border-top:1px solid var(--line);cursor:pointer}
+.mini:first-of-type{border-top:0}
+.mini:hover{background:var(--surface-2)}
+.mini .t{font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.mini .m{font-size:11.5px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.mini .lc{width:4px;align-self:stretch;border-radius:2px;background:var(--lc);flex:none}
+.empty{padding:16px 14px;color:var(--muted);font-size:13px}
+.empty b{color:var(--fg);font-weight:600}
+
+.agent{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px;padding:11px 14px;border-top:1px solid var(--line)}
+.agent:first-of-type{border-top:0}
+.agent .num{font-family:var(--f-mono);font-size:12px;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--surface-2);color:var(--muted);font-weight:500}
+.agent.live .num{background:var(--ok);color:#fff}
+.agent.building .num{background:var(--accent);color:var(--accent-ink)}
+.agent .nm{font-weight:600;font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.agent .jb{grid-column:2;font-size:12.5px;color:var(--muted)}
+.agent .sch{grid-column:2;font-size:11.5px;color:var(--faint);display:flex;gap:8px;flex-wrap:wrap}
+
+/* Drawer */
+.scrim{position:fixed;inset:0;background:rgba(10,15,20,.35);z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow);z-index:21;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.dr-h{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+.dr-h h3{font-family:var(--f-display);font-size:19px;line-height:1.25;margin:0;flex:1;min-width:0;overflow-wrap:anywhere;text-wrap:balance}
+.x{border:1px solid var(--line);background:var(--surface);border-radius:8px;width:32px;height:32px;display:grid;place-items:center;flex:none}
+.dr-b{padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;font-size:13px}
+.facts dt{color:var(--muted)} .facts dd{margin:0}
+.sec-l{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:7px 14px;font-family:var(--f-mono);font-size:12.5px;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-weight:600;font-size:13px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.notes{white-space:pre-wrap;font-size:13px;background:var(--surface-2);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;padding:9px 11px;font:inherit;resize:vertical}
+.queued{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:9px 12px;font-size:12.5px}
+.link{color:var(--accent);font-weight:600;text-decoration:none}
+.link:hover{text-decoration:underline}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:13px;font-weight:500;z-index:30;box-shadow:var(--shadow)}
+
+.state{padding:28px 18px;text-align:center;color:var(--muted)}
+.state h3{font-family:var(--f-display);color:var(--fg);margin:0 0 6px;font-size:17px}
+
+@media (max-width:1020px){
+  .main{grid-template-columns:minmax(0,1fr)}
+  .summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lanes{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lanes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lanes .lane:first-child{grid-column:1/-1}
+  .brand h1{font-size:23px}
+  .drawer{width:100%;border-left:0}
+}
+@media (prefers-reduced-motion:no-preference){
+  .drawer{animation:slide .18s ease-out}
+  @keyframes slide{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}
+}
+</style>
+
+<div class="wrap">
+  <header class="bar">
+    <div class="brand">
+      <h1>Task Command Center</h1>
+      <p>Every open Reclaim task across your four hour types, with your agents beside them.</p>
+    </div>
+    <div class="sync" id="sync"><span class="dot"></span><span>Connecting to the task store…</span></div>
+  </header>
+
+  <section class="summary" id="summary" aria-label="Summary"></section>
+  <nav class="lanes" id="lanes" aria-label="Hour types"></nav>
+
+  <div class="tools">
+    <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>
+      <input id="q" type="search" placeholder="Search titles and notes" aria-label="Search tasks"></label>
+    <div class="chips" id="prio" role="group" aria-label="Priority filter"></div>
+    <select class="chip" id="sort" aria-label="Sort tasks">
+      <option value="priority">Sort: priority</option>
+      <option value="due">Sort: due date</option>
+      <option value="updated">Sort: recently updated</option>
+      <option value="created">Sort: oldest first</option>
+    </select>
+  </div>
+
+  <div class="main">
+    <section class="panel" aria-labelledby="list-h">
+      <div class="panel-h"><h2 id="list-h">Tasks</h2><span class="sub" id="list-sub"></span></div>
+      <div id="list"><div class="state"><h3>Loading your tasks</h3>Reading the dashboard's task store.</div></div>
+    </section>
+
+    <aside class="rail">
+      <section class="panel" aria-labelledby="focus-h">
+        <div class="panel-h"><h2 id="focus-h">Today's focus</h2><span class="sub" id="focus-sub"></span></div>
+        <div id="focus"></div>
+      </section>
+      <section class="panel" aria-labelledby="att-h">
+        <div class="panel-h"><h2 id="att-h">Needs attention</h2><span class="sub">overdue or due in 2 days</span></div>
+        <div id="attention"></div>
+      </section>
+      <section class="panel" aria-labelledby="ag-h">
+        <div class="panel-h"><h2 id="ag-h">Agents</h2><span class="sub" id="ag-sub">build order</span></div>
+        <div id="agents"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<div id="drawer-root"></div>
+<div id="toast-root" aria-live="polite"></div>
+
+<script>
+(() => {
+  const TZ = "America/Bogota";
+  const LANES = {
+    acq:      {label:"Acquisitions CRM", hint:"Own business · Mon–Fri 8–6", color:"--lane-acq"},
+    work:     {label:"Working Hours",   hint:"The Von Group · Fri 4–5",    color:"--lane-work"},
+    "4us":    {label:"4 Us Appliances", hint:"Xero & suppliers · Sat–Sun", color:"--lane-4us"},
+    personal: {label:"Personal",        hint:"Family & admin · daily",     color:"--lane-personal"},
+  };
+  const PRIOS = ["P1","P2","P3","P4"];
+  const PRIO_RANK = {P1:1,P2:2,P3:3,P4:4};
+  const DAY = 86400000;
+
+  const S = {
+    tasks: new Map(), agents: [], meta: null,
+    lane: "all", prio: new Set(), q: "", sort: "priority", quick: null,
+    open: null, expanded: new Set(), canWrite: null, db: null,
+    loaded: false, unreachable: false,
+  };
+
+  // safe local prefs
+  const pref = {
+    get(k, d){ try { const v = localStorage.getItem("tcc:"+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v){ try { localStorage.setItem("tcc:"+k, JSON.stringify(v)); } catch {} },
+  };
+  S.lane = pref.get("lane", "all"); S.sort = pref.get("sort", "priority");
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const laneVar = (k) => LANES[k] ? `var(${LANES[k].color})` : "var(--faint)";
+
+  const fmtDate = (iso, withTime) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const opts = {timeZone:TZ, month:"short", day:"numeric"};
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    if (withTime) { opts.hour = "numeric"; opts.minute = "2-digit"; }
+    return new Intl.DateTimeFormat("en-US", opts).format(d);
+  };
+  const ago = (iso) => {
+    if (!iso) return "never";
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 1) return "just now"; if (m < 60) return m + " min ago";
+    const h = Math.round(m/60); if (h < 24) return h + " h ago";
+    return Math.round(h/24) + " d ago";
+  };
+  const mins = (chunks) => { const m = (chunks||0)*15; if (!m) return ""; return m >= 60 ? (m/60).toString().replace(/\.0$/,"") + " h" : m + " min"; };
+
+  // effective values (queued changes applied on top of Reclaim data)
+  const eff = (t) => ({
+    priority: t.pending?.priority || t.priority,
+    done: t.pending?.status === "COMPLETE",
+  });
+  const dueState = (t) => {
+    if (!t.due) return null;
+    const diff = new Date(t.due) - Date.now();
+    if (diff < 0) return "overdue";
+    if (diff < 2*DAY) return "soon";
+    if (diff < 7*DAY) return "week";
+    return "later";
+  };
+  const snoozed = (t) => t.snoozeUntil && new Date(t.snoozeUntil) > Date.now();
+
+  /* ---------- derived ---------- */
+  function filtered(){
+    const q = S.q.trim().toLowerCase();
+    let arr = [...S.tasks.values()];
+    if (S.lane !== "all") arr = arr.filter(t => t.hour === S.lane);
+    if (S.prio.size) arr = arr.filter(t => S.prio.has(eff(t).priority));
+    if (S.quick === "p1") arr = arr.filter(t => eff(t).priority === "P1");
+    if (S.quick === "overdue") arr = arr.filter(t => dueState(t) === "overdue");
+    if (S.quick === "nodue") arr = arr.filter(t => !t.due);
+    if (S.quick === "queued") arr = arr.filter(t => t.pending);
+    if (S.quick === "progress") arr = arr.filter(t => t.status === "IN_PROGRESS");
+    if (q) arr = arr.filter(t => (t.title + " " + (t.notes||"") + " " + (t.myNote||"")).toLowerCase().includes(q));
+    const byP = (a,b) => PRIO_RANK[eff(a).priority] - PRIO_RANK[eff(b).priority];
+    const byDue = (a,b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity);
+    const byT = (a,b) => a.title.localeCompare(b.title);
+    const cmp = {
+      priority: (a,b) => byP(a,b) || byDue(a,b) || byT(a,b),
+      due: (a,b) => byDue(a,b) || byP(a,b) || byT(a,b),
+      updated: (a,b) => new Date(b.updated||0) - new Date(a.updated||0),
+      created: (a,b) => new Date(a.created||0) - new Date(b.created||0),
+    }[S.sort];
+    return arr.sort(cmp);
+  }
+
+  /* ---------- render ---------- */
+  function renderSummary(){
+    const all = [...S.tasks.values()];
+    const n = (f) => all.filter(f).length;
+    const stats = [
+      {k:"Open tasks", v:all.length, s:"across 4 hour types", q:null},
+      {k:"P1", v:n(t=>eff(t).priority==="P1"), s:"highest priority", q:"p1", cls:"crit"},
+      {k:"Overdue", v:n(t=>dueState(t)==="overdue"), s:"past due date", q:"overdue", cls:"warn"},
+      {k:"No due date", v:n(t=>!t.due), s:"Reclaim schedules freely", q:"nodue"},
+      {k:"In progress", v:n(t=>t.status==="IN_PROGRESS"), s:"started in Reclaim", q:"progress", cls:"acc"},
+      {k:"Queued changes", v:n(t=>t.pending), s:"waiting to sync to Reclaim", q:"queued"},
+    ];
+    $("summary").innerHTML = stats.map(st => st.q
+      ? `<button class="stat ${st.cls||""}" data-quick="${st.q}" aria-pressed="${S.quick===st.q}"><span class="k">${st.k}</span><span class="v">${st.v}</span><span class="s">${st.s}</span></button>`
+      : `<button class="stat" data-quick="" aria-pressed="${S.quick===null && S.lane==="all"}"><span class="k">${st.k}</span><span class="v">${st.v}</span><span class="s">${st.s}</span></button>`
+    ).join("");
+  }
+
+  function renderLanes(){
+    const all = [...S.tasks.values()];
+    const cell = (key, label, hint, list, color) => {
+      const total = list.length || 1;
+      const seg = PRIOS.map(p => { const c = list.filter(t=>eff(t).priority===p).length; return c ? `<span class="${p.toLowerCase()}" style="width:${c/total*100}%" title="${p}: ${c}"></span>` : ""; }).join("");
+      return `<button class="lane" data-lane="${key}" aria-pressed="${S.lane===key}" style="--lc:${color}">
+        <span class="top"><span class="name"><i></i>${label}</span><span class="count">${list.length}</span></span>
+        <span class="pbar" aria-hidden="true">${seg}</span>
+        <span class="hint">${hint}</span></button>`;
+    };
+    let html = cell("all", "All hour types", "Everything open", all, "var(--fg)");
+    for (const [k, L] of Object.entries(LANES)) html += cell(k, L.label, L.hint, all.filter(t=>t.hour===k), `var(${L.color})`);
+    $("lanes").innerHTML = html;
+  }
+
+  function renderPrio(){
+    $("prio").innerHTML = PRIOS.map(p => `<button class="chip" data-prio="${p}" aria-pressed="${S.prio.has(p)}">${p}</button>`).join("");
+    $("sort").value = S.sort;
+  }
+
+  function taskRow(t){
+    const e = eff(t), ds = dueState(t);
+    const dueBadge = !t.due ? "" :
+      ds === "overdue" ? `<span class="badge crit">Overdue · ${fmtDate(t.due)}</span>` :
+      ds === "soon" ? `<span class="badge warn">Due ${fmtDate(t.due)}</span>` :
+      `<span class="tag mono">Due ${fmtDate(t.due)}</span>`;
+    const bits = [
+      S.lane === "all" ? `<span class="tag lane" style="--lc:${laneVar(t.hour)}"><i></i>${LANES[t.hour]?.label || "Other"}</span>` : "",
+      dueBadge,
+      t.chunksRemaining ? `<span class="tag mono">${mins(t.chunksRemaining)} left</span>` : "",
+      t.status === "IN_PROGRESS" ? `<span class="badge acc">In progress</span>` : "",
+      t.status === "NEW" ? `<span class="badge mute">Not scheduled</span>` : "",
+      snoozed(t) ? `<span class="badge mute">Snoozed to ${fmtDate(t.snoozeUntil)}</span>` : "",
+      (t.notes||t.myNote) ? `<span class="tag">Notes</span>` : "",
+      t.pending ? `<span class="badge warn">${e.done ? "Done · syncing" : "Change queued"}</span>` : "",
+    ].filter(Boolean).join("");
+    return `<div class="task ${e.done?"done-q":""}" data-open="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.title)}" style="--lc:${laneVar(t.hour)}">
+      <span class="pp ${e.priority}">${e.priority}</span>
+      <span class="t">${esc(t.title)}</span>
+      ${starBtn(t)}
+      <span class="meta">${bits}</span>
+    </div>`;
+  }
+  const starBtn = (t) => `<button class="star" data-star="${esc(t.id)}" aria-pressed="${!!t.focus}" aria-label="${t.focus?"Remove from":"Add to"} today's focus" title="${t.focus?"Remove from":"Add to"} today's focus"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m10 2.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7z" stroke-linejoin="round"/></svg></button>`;
+
+  function renderList(){
+    const list = $("list");
+    if (!S.loaded) {
+      list.innerHTML = S.unreachable
+        ? `<div class="state"><h3>Can't reach the task store yet</h3>It keeps retrying. Check your connection or reopen the page in claude.ai.</div>`
+        : `<div class="state"><h3>Loading your tasks</h3>Reading the dashboard's task store.</div>`;
+      return;
+    }
+    if (!S.tasks.size) {
+      list.innerHTML = `<div class="state"><h3>No tasks synced yet</h3>Ask Claude to “sync my Reclaim tasks to the dashboard” and they'll appear here.</div>`;
+      $("list-sub").textContent = ""; return;
+    }
+    const rows = filtered();
+    const laneLabel = S.lane === "all" ? "All hour types" : LANES[S.lane].label;
+    $("list-h").textContent = laneLabel;
+    $("list-sub").textContent = `${rows.length} shown`;
+    if (!rows.length) { list.innerHTML = `<div class="state"><h3>Nothing matches</h3>Clear the search or filters to see more tasks.</div>`; return; }
+
+    // group: by lane in "All", by priority within a lane
+    const groups = new Map();
+    if (S.lane === "all" && S.sort === "priority") {
+      for (const k of Object.keys(LANES)) groups.set(k, []);
+      rows.forEach(t => (groups.get(t.hour) || groups.set(t.hour, []).get(t.hour)).push(t));
+    } else if (S.sort === "priority") {
+      PRIOS.forEach(p => groups.set(p, []));
+      rows.forEach(t => groups.get(eff(t).priority).push(t));
+    } else groups.set("_", rows);
+
+    const LIMIT = 12;
+    let html = "";
+    for (const [k, arr] of groups) {
+      if (!arr.length) continue;
+      if (k !== "_") {
+        const isLane = !!LANES[k];
+        html += `<div class="group-h" style="--lc:${isLane ? laneVar(k) : "var(--faint)"}">${isLane ? "<i></i>" + LANES[k].label : "Priority " + k}<span class="n">${arr.length}</span></div>`;
+      }
+      const show = S.expanded.has(k) || groups.size === 1 ? arr : arr.slice(0, LIMIT);
+      html += show.map(taskRow).join("");
+      if (show.length < arr.length) html += `<button class="more" data-expand="${k}">Show ${arr.length - show.length} more</button>`;
+    }
+    list.innerHTML = html;
+  }
+
+  function miniRow(t, extra){
+    return `<div class="mini" data-open="${esc(t.id)}" tabindex="0" role="button" style="--lc:${laneVar(t.hour)}"><span class="lc"></span>
+      <div style="min-width:0;flex:1"><div class="t">${esc(t.title)}</div><div class="m"><span class="mono">${eff(t).priority}</span><span>${LANES[t.hour]?.label||""}</span>${extra||""}</div></div>${starBtn(t)}</div>`;
+  }
+
+  function renderRail(){
+    const all = [...S.tasks.values()];
+    const focus = all.filter(t => t.focus).sort((a,b)=>PRIO_RANK[eff(a).priority]-PRIO_RANK[eff(b).priority]);
+    $("focus-sub").textContent = focus.length ? `${focus.length} picked` : "";
+    $("focus").innerHTML = !S.loaded ? `<div class="empty">Loading…</div>` : focus.length
+      ? focus.map(t => miniRow(t, eff(t).done ? `<span class="badge ok">Done</span>` : "")).join("")
+      : `<div class="empty"><b>Pick up to five tasks for today.</b> Tap the star on any task and it lands here.</div>`;
+
+    const att = all.filter(t => ["overdue","soon"].includes(dueState(t)) && !eff(t).done).sort((a,b)=>new Date(a.due)-new Date(b.due));
+    $("attention").innerHTML = !S.loaded ? `<div class="empty">Loading…</div>` : att.length
+      ? att.map(t => miniRow(t, `<span class="badge ${dueState(t)==="overdue"?"crit":"warn"}">${dueState(t)==="overdue"?"Overdue":"Due"} ${fmtDate(t.due)}</span>`)).join("")
+      : `<div class="empty">Nothing overdue or due in the next two days.</div>`;
+
+    const ag = [...S.agents].sort((a,b)=>(a.order||99)-(b.order||99));
+    const live = ag.filter(a=>a.status==="live").length;
+    $("ag-sub").textContent = ag.length ? `${live} of ${ag.length} live` : "build order";
+    const pill = {live:'<span class="badge ok">Live</span>', building:'<span class="badge acc">Building</span>', paused:'<span class="badge mute">Paused</span>', planned:'<span class="badge mute">Planned</span>'};
+    $("agents").innerHTML = !S.loaded ? `<div class="empty">Loading…</div>` : ag.length
+      ? ag.map(a => `<div class="agent ${esc(a.status)}"><span class="num">${esc(a.order ?? "")}</span>
+          <div class="nm">${esc(a.name)} ${pill[a.status]||""}</div>
+          <div class="jb">${esc(a.job||"")}</div>
+          <div class="sch">${a.schedule?`<span>${esc(a.schedule)}</span>`:""}${a.lastRun?`<span>Last run ${ago(a.lastRun)}</span>`:""}</div>
+          ${a.lastOutput?`<div class="jb">${esc(a.lastOutput)}</div>`:""}</div>`).join("")
+      : `<div class="empty">No agents yet. We'll add them here one at a time.</div>`;
+  }
+
+  function renderSync(){
+    const el = $("sync");
+    if (S.unreachable && !S.loaded) { el.innerHTML = `<span class="dot stale"></span><span>Task store unreachable, retrying</span>`; return; }
+    if (!S.loaded) return;
+    const at = S.meta?.syncedAt;
+    const stale = at && Date.now() - new Date(at) > DAY;
+    el.innerHTML = `<span class="dot ${at ? (stale?"stale":"live") : ""}"></span><span>${at ? `Synced from Reclaim ${ago(at)} · ${fmtDate(at,true)}` : "Not synced from Reclaim yet"}</span>`;
+    el.title = at ? new Date(at).toString() : "";
+  }
+
+  function renderDrawer(){
+    const root = $("drawer-root");
+    const t = S.open && S.tasks.get(S.open);
+    if (!t) { root.innerHTML = ""; return; }
+    const e = eff(t), ro = S.canWrite === false;
+    const ds = dueState(t);
+    const p = t.pending;
+    const pendingTxt = p ? [p.status==="COMPLETE"?"mark as done":"", p.priority?`set priority to ${p.priority}`:""].filter(Boolean).join(" and ") : "";
+    root.innerHTML = `<div class="scrim" data-close></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title">
+      <div class="dr-h"><h3 id="dr-title">${esc(t.title)}</h3>${starBtn(t)}<button class="x" data-close aria-label="Close">✕</button></div>
+      <div class="dr-b">
+        ${p ? `<div class="queued">Queued for Reclaim: ${pendingTxt}. Your task agent applies this on its next sync. <button class="btn" data-undo style="margin-left:6px;padding:3px 10px" ${ro?"disabled":""}>Undo</button></div>` : ""}
+        <dl class="facts">
+          <dt>Hour type</dt><dd><span class="tag lane" style="--lc:${laneVar(t.hour)}"><i></i>${LANES[t.hour]?.label||"Other"}</span></dd>
+          <dt>Status</dt><dd>${{NEW:"New, not scheduled yet",SCHEDULED:"Scheduled on your calendar",IN_PROGRESS:"In progress"}[t.status]||esc(t.status)}</dd>
+          <dt>Due</dt><dd>${t.due ? `${fmtDate(t.due,true)} ${ds==="overdue"?'<span class="badge crit">Overdue</span>':ds==="soon"?'<span class="badge warn">Soon</span>':""}` : '<span style="color:var(--muted)">No due date</span>'}</dd>
+          <dt>Time left</dt><dd class="mono">${mins(t.chunksRemaining)||"—"}${t.chunksSpent?` <span style="color:var(--muted)">(${mins(t.chunksSpent)} logged)</span>`:""}</dd>
+          ${snoozed(t)?`<dt>Snoozed</dt><dd>until ${fmtDate(t.snoozeUntil)}</dd>`:""}
+          <dt>Created</dt><dd>${fmtDate(t.created)}</dd>
+          <dt>Updated</dt><dd>${fmtDate(t.updated)} · ${ago(t.updated)}</dd>
+        </dl>
+        <div><div class="sec-l">Priority</div>
+          <div class="seg" role="group" aria-label="Priority">${PRIOS.map(pp=>`<button data-setprio="${pp}" aria-pressed="${e.priority===pp}" ${ro?"disabled":""}>${pp}</button>`).join("")}</div></div>
+        <div class="row">
+          <button class="btn primary" data-done ${ro||e.done?"disabled":""}>${e.done?"Marked done":"Mark done"}</button>
+          <a class="link" href="https://app.reclaim.ai/tasks/${encodeURIComponent(t.id)}" target="_blank" rel="noopener">Open in Reclaim ↗</a>
+        </div>
+        ${t.notes ? `<div><div class="sec-l">Notes from Reclaim</div><div class="notes">${esc(t.notes)}</div></div>` : ""}
+        <div><label class="sec-l" for="mynote">My note (stays on this dashboard)</label>
+          <textarea id="mynote" placeholder="Next step, blocker, who to ask…" ${ro?"disabled":""}>${esc(t.myNote||"")}</textarea></div>
+      </div>
+    </aside>`;
+    const ta = $("mynote");
+    if (ta) ta.addEventListener("change", () => write(t.id, {myNote: ta.value.trim()}, "Note saved"));
+  }
+
+  function render(){ renderSync(); renderSummary(); renderLanes(); renderPrio(); renderList(); renderRail(); renderDrawer(); }
+
+  /* ---------- writes ---------- */
+  let toastTimer;
+  function toast(msg){
+    $("toast-root").innerHTML = `<div class="toast">${esc(msg)}</div>`;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast-root").innerHTML = "", 2400);
+  }
+  const inflight = new Map();
+  async function write(id, patch, msg){
+    if (!S.db) { toast("Changes need the task store. Open this page in claude.ai."); return; }
+    if (S.canWrite === false) { toast("You can view this dashboard but not change it."); return; }
+    const prev = inflight.get(id) || Promise.resolve();
+    const run = prev.then(async () => {
+      try { await S.db.doc("tasks/" + id).update(patch); if (msg) toast(msg); }
+      catch (err) {
+        if (err?.code === "invalid_argument") { S.canWrite = false; toast("This change wasn't saved: read-only access."); }
+        else if (err?.code === "unavailable") { try { await new Promise(r=>setTimeout(r, 600+Math.random()*600)); await S.db.doc("tasks/" + id).update(patch); if (msg) toast(msg); } catch { toast("Couldn't save. Check your connection and try again."); } }
+        else toast("Couldn't save. Try again in a moment.");
+      }
+    });
+    inflight.set(id, run.finally(() => { if (inflight.get(id) === run) inflight.delete(id); }));
+  }
+  function queue(t, change, msg){
+    const pending = Object.assign({}, t.pending || {}, change, {at: new Date().toISOString()});
+    if (pending.priority === t.priority) delete pending.priority;
+    const hasChange = pending.status || pending.priority;
+    write(t.id, {pending: hasChange ? pending : null}, hasChange ? msg : "Change cleared");
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener("click", (ev) => {
+    const el = ev.target.closest("[data-star],[data-open],[data-lane],[data-prio],[data-quick],[data-expand],[data-close],[data-setprio],[data-done],[data-undo]");
+    if (!el) return;
+    if (el.dataset.star !== undefined) {
+      ev.stopPropagation();
+      const t = S.tasks.get(el.dataset.star); if (!t) return;
+      const count = [...S.tasks.values()].filter(x=>x.focus).length;
+      if (!t.focus && count >= 5) { toast("Today's focus holds five. Unstar one first."); return; }
+      write(t.id, {focus: !t.focus}, t.focus ? "Removed from today's focus" : "Added to today's focus");
+      return;
+    }
+    if (el.dataset.lane !== undefined) { S.lane = el.dataset.lane; S.quick = null; S.expanded.clear(); pref.set("lane", S.lane); return render(); }
+    if (el.dataset.prio !== undefined) { const p = el.dataset.prio; S.prio.has(p) ? S.prio.delete(p) : S.prio.add(p); return render(); }
+    if (el.dataset.quick !== undefined) { const q = el.dataset.quick || null; S.quick = S.quick === q ? null : q; if (!q) { S.lane = "all"; S.prio.clear(); S.q = ""; $("q").value = ""; pref.set("lane","all"); } return render(); }
+    if (el.dataset.expand !== undefined) { S.expanded.add(el.dataset.expand); return renderList(); }
+    if (el.dataset.close !== undefined) { S.open = null; return renderDrawer(); }
+    const t = S.open && S.tasks.get(S.open);
+    if (el.dataset.setprio !== undefined && t) return queue(t, {priority: el.dataset.setprio}, `Priority ${el.dataset.setprio} queued for Reclaim`);
+    if (el.dataset.done !== undefined && t) return queue(t, {status: "COMPLETE"}, "Marked done. Queued for Reclaim");
+    if (el.dataset.undo !== undefined && t) return write(t.id, {pending: null}, "Change cleared");
+    if (el.dataset.open !== undefined) { S.open = el.dataset.open; renderDrawer(); document.querySelector(".drawer .x")?.focus(); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && S.open) { S.open = null; renderDrawer(); }
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("[data-open][role=button]")) { ev.preventDefault(); ev.target.click(); }
+  });
+  let qt;
+  $("q").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; renderList(); }, 120); });
+  $("sort").addEventListener("change", (e) => { S.sort = e.target.value; pref.set("sort", S.sort); S.expanded.clear(); renderList(); });
+
+  render();
+
+  /* ---------- data ---------- */
+  (async () => {
+    const db = await window.claude?.use?.("db");
+    if (!db) {
+      S.unreachable = true; render();
+      $("list").innerHTML = `<div class="state"><h3>Open this page in claude.ai to see your tasks</h3>The task list lives in this dashboard's store, which only loads inside claude.ai.</div>`;
+      $("sync").innerHTML = `<span class="dot"></span><span>Task store not available here</span>`;
+      return;
+    }
+    S.db = db;
+    window.claude.use("user").then(async (u) => { if (!u) return; try { const c = await u.can("data.write"); if (c === false) { S.canWrite = false; renderDrawer(); } } catch {} });
+
+    const timer = setTimeout(() => { if (!S.loaded) { S.unreachable = true; render(); } }, 10000);
+    let gotTasks = false;
+    const done = () => { if (!gotTasks) return; clearTimeout(timer); S.loaded = true; S.unreachable = false; };
+    db.collection("tasks").limit(1000).onSnapshot((snap) => {
+      const m = new Map();
+      snap.docs.forEach(d => { const v = d.data(); if (v && !v.archived) m.set(d.id, {id: d.id, ...v}); });
+      S.tasks = m;
+      if (!snap.metadata.fromCache) { gotTasks = true; done(); }
+      else if (m.size) { S.loaded = true; }
+      render();
+    }, () => { clearTimeout(timer); S.loaded = true; render(); });
+    db.collection("agents").onSnapshot((snap) => { S.agents = snap.docs.map(d => ({id: d.id, ...d.data()})); renderRail(); }, () => {});
+    db.doc("meta/sync").onSnapshot((d) => { S.meta = d.exists ? d.data() : null; renderSync(); }, () => {});
+  })();
+})();
+</script>
