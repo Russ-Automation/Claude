@@ -78,6 +78,40 @@ button.stat[aria-pressed="true"]{background:var(--accent-soft)}
 .ob.claude{background:var(--own-claude-soft);color:var(--own-claude)}
 .why{font-size:12.5px;color:var(--muted);margin-top:6px}
 
+/* View tabs + board */
+.bar-r{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.tabs{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.tabs button{border:0;background:none;padding:8px 18px;font-weight:600;font-size:13.5px;color:var(--muted);border-left:1px solid var(--line)}
+.tabs button:first-child{border-left:0}
+.tabs button[aria-selected="true"]{background:var(--fg);color:var(--bg)}
+.stack{display:flex;flex-direction:column;gap:18px;min-width:0}
+.board-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 20px}
+.board-title{font-family:var(--f-display);font-size:20px;font-weight:700;margin:0;letter-spacing:-.01em}
+.board-sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.col{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);min-width:0;display:flex;flex-direction:column}
+.col.over{outline:2px dashed var(--accent);outline-offset:-4px}
+.col-h{display:flex;align-items:center;gap:9px;padding:12px 14px;font-family:var(--f-display);font-weight:700;font-size:15px}
+.col-h i{width:10px;height:10px;border-radius:50%;background:var(--cc);flex:none}
+.col-h .n{margin-left:auto;font-family:var(--f-mono);font-weight:500;font-size:13px;color:var(--muted)}
+.cards{padding:0 10px 10px;display:flex;flex-direction:column;gap:8px;min-height:84px}
+.card{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--lc);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;cursor:grab}
+.card:hover{border-color:var(--faint);border-left-color:var(--lc)}
+.card.dragging{opacity:.4}
+.col[data-col="doing"] .card{border-color:var(--accent);border-left-color:var(--lc)}
+.card .t{font-weight:500;overflow-wrap:anywhere}
+.card .bn{font-size:12.5px;background:var(--accent-soft);color:var(--fg);border-radius:6px;padding:5px 8px;overflow-wrap:anywhere}
+.card .m{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px;color:var(--muted)}
+.card .m .pp{margin:0}
+.card .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mbtn{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:5px 12px;font-size:12.5px;font-weight:600}
+.mbtn:hover{border-color:var(--faint)}
+.mbtn.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.col-empty{padding:20px 10px;text-align:center;color:var(--muted);font-size:13px}
+.cards .more{border:1px dashed var(--line);border-radius:8px;background:none;width:100%;padding:8px}
+.tag.lane{display:inline-flex;flex-direction:row;align-items:center;gap:5px;border:0;background:none;padding:0;border-radius:0;position:static}
+@media (max-width:860px){.board{grid-template-columns:minmax(0,1fr)}.col[data-col="doing"]{order:-1}}
+
 /* Lanes */
 .lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .lane{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:6px;position:relative}
@@ -213,9 +247,16 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       <h1>Task Command Center</h1>
       <p>Every open Reclaim task across your four hour types, with your agents beside them.</p>
     </div>
-    <div class="sync" id="sync"><span class="dot"></span><span>Connecting to the task store…</span></div>
+    <div class="bar-r">
+      <div class="tabs" role="tablist" aria-label="View">
+        <button role="tab" data-view="tasks" aria-selected="true">Tasks</button>
+        <button role="tab" data-view="board" aria-selected="false">Board</button>
+      </div>
+      <div class="sync" id="sync"><span class="dot"></span><span>Connecting to the task store…</span></div>
+    </div>
   </header>
 
+  <div class="stack" id="v-tasks">
   <section class="summary" id="summary" aria-label="Summary"></section>
   <nav class="owners" id="owners" aria-label="Who does it"></nav>
   <nav class="lanes" id="lanes" aria-label="Hour types"></nav>
@@ -254,6 +295,18 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       </section>
     </aside>
   </div>
+  </div>
+
+  <section class="stack" id="v-board" hidden aria-label="Work board">
+    <div class="board-bar">
+      <div>
+        <h2 class="board-title">Work board</h2>
+        <p class="board-sub">Claude moves a card to In progress when it starts and to Done when it finishes. You can drag cards too.</p>
+      </div>
+      <div class="seg" id="scope" role="group" aria-label="Which tasks"></div>
+    </div>
+    <div class="board" id="board"></div>
+  </section>
 </div>
 
 <div id="drawer-root"></div>
@@ -275,12 +328,14 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     claude: {label:"Claude",   long:"Claude",    what:"I can finish these with your connected tools", color:"--own-claude"},
   };
   const ownerOf = (t) => OWNERS[t.owner] ? t.owner : "us";
+  const boardOf = (t) => t.board === "doing" || t.board === "done" ? t.board : "todo";
   const PRIO_RANK = {P1:1,P2:2,P3:3,P4:4};
   const DAY = 86400000;
 
   const S = {
     tasks: new Map(), agents: [], meta: null,
     lane: "all", owner: "all", prio: new Set(), q: "", sort: "priority", quick: null,
+    view: "tasks", scope: "ours",
     open: null, expanded: new Set(), canWrite: null, db: null,
     loaded: false, unreachable: false,
   };
@@ -290,7 +345,8 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     get(k, d){ try { const v = localStorage.getItem("tcc:"+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v){ try { localStorage.setItem("tcc:"+k, JSON.stringify(v)); } catch {} },
   };
-  S.lane = pref.get("lane", "all"); S.sort = pref.get("sort", "priority"); S.owner = pref.get("owner", "all");
+  S.lane = pref.get("lane", "all"); S.sort = pref.get("sort", "priority"); S.owner = pref.get("owner", "all"); S.scope = pref.get("scope", "ours");
+  S.view = location.hash === "#board" ? "board" : "tasks";
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -412,6 +468,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       `<span class="tag mono">Due ${fmtDate(t.due)}</span>`;
     const ow = ownerOf(t);
     const bits = [
+      boardOf(t) === "doing" ? `<span class="badge acc">Being worked on</span>` : boardOf(t) === "done" ? `<span class="badge ok">Done on board</span>` : "",
       S.owner === "all" && S.sort !== "owner" ? `<span class="ob ${ow}">${OWNERS[ow].label}</span>` : "",
       S.lane === "all" ? `<span class="tag lane" style="--lc:${laneVar(t.hour)}"><i></i>${LANES[t.hour]?.label || "Other"}</span>` : "",
       dueBadge,
@@ -543,6 +600,9 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
           <dt>Created</dt><dd>${fmtDate(t.created)}</dd>
           <dt>Updated</dt><dd>${fmtDate(t.updated)} · ${ago(t.updated)}</dd>
         </dl>
+        <div><div class="sec-l">Board</div>
+          <div class="seg" role="group" aria-label="Board status">${COLS.map(c=>`<button data-setboard="${c.k}" aria-pressed="${boardOf(t)===c.k}" ${ro?"disabled":""} style="font-family:var(--f-body)">${c.label}</button>`).join("")}</div>
+          ${t.boardNote ? `<div class="why">${esc(t.boardNote)}</div>` : ""}</div>
         <div><div class="sec-l">Who does it</div>
           <div class="seg" role="group" aria-label="Who does it">${Object.entries(OWNERS).map(([k,O])=>`<button data-setowner="${k}" aria-pressed="${ownerOf(t)===k}" ${ro?"disabled":""} style="font-family:var(--f-body)">${O.label}</button>`).join("")}</div>
           ${t.ownerWhy ? `<div class="why">${esc(t.ownerWhy)}</div>` : ""}</div>
@@ -561,7 +621,74 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
     if (ta) ta.addEventListener("change", () => write(t.id, {myNote: ta.value.trim()}, "Note saved"));
   }
 
-  function render(){ renderSync(); renderSummary(); renderOwners(); renderLanes(); renderPrio(); renderList(); renderRail(); renderDrawer(); }
+  /* ---------- board ---------- */
+  const COLS = [
+    {k:"todo",  label:"To do",       color:"--faint"},
+    {k:"doing", label:"In progress", color:"--accent"},
+    {k:"done",  label:"Done",        color:"--ok"},
+  ];
+  const EMPTY = {
+    todo:  "Nothing waiting. Every card has been started.",
+    doing: "Nothing in progress. Tell Claude which task to start, or drag one here.",
+    done:  "Finished tasks land here.",
+  };
+  const LIMIT_COL = {todo: 12, doing: Infinity, done: 8};
+
+  function renderView(){
+    const board = S.view === "board";
+    $("v-tasks").hidden = board; $("v-board").hidden = !board;
+    document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
+  }
+  function setView(v){
+    S.view = v === "board" ? "board" : "tasks";
+    try { if (location.hash !== "#" + S.view) location.hash = S.view; } catch {}
+    renderView(); renderBoard();
+  }
+  function cardHtml(t, col){
+    const e = eff(t), ow = ownerOf(t), id = esc(t.id);
+    let acts = "";
+    if (col === "todo") acts = `<button class="mbtn go" data-move="doing" data-id="${id}">Start</button>`;
+    else if (col === "doing") acts = `<button class="mbtn" data-move="todo" data-id="${id}">Back</button><button class="mbtn go" data-move="done" data-id="${id}">Done</button>`;
+    else acts = `<button class="mbtn" data-move="todo" data-id="${id}">Reopen</button>` +
+      (t.pending?.status === "COMPLETE" ? `<span class="badge ok">Queued to close in Reclaim</span>` : `<button class="mbtn" data-reclaimdone="${id}">Close in Reclaim</button>`);
+    return `<div class="card" draggable="true" data-card="${id}" data-open="${id}" tabindex="0" role="button" aria-label="${esc(t.title)}" style="--lc:${laneVar(t.hour)}">
+      <span class="t">${esc(t.title)}</span>
+      ${t.boardNote ? `<span class="bn">${esc(t.boardNote)}</span>` : ""}
+      <span class="m"><span class="pp ${e.priority}">${e.priority}</span><span class="ob ${ow}">${OWNERS[ow].label}</span><span class="tag lane" style="--lc:${laneVar(t.hour)}"><i></i>${LANES[t.hour]?.label || ""}</span></span>
+      <span class="acts">${acts}</span></div>`;
+  }
+  function renderBoard(){
+    if (S.view !== "board") return;
+    const all = [...S.tasks.values()];
+    const ours = all.filter(t => ownerOf(t) !== "me");
+    $("scope").innerHTML = [["ours", `Claude + Together · ${ours.length}`], ["all", `Everything · ${all.length}`]]
+      .map(([k, l]) => `<button data-scope="${k}" aria-pressed="${S.scope === k}" style="font-family:var(--f-body)">${l}</button>`).join("");
+    if (!S.loaded) { $("board").innerHTML = `<div class="state" style="grid-column:1/-1"><h3>Loading the board</h3>Reading the task store.</div>`; return; }
+    const by = {todo: [], doing: [], done: []};
+    (S.scope === "all" ? all : ours).forEach(t => by[boardOf(t)].push(t));
+    const rank = (t) => PRIO_RANK[eff(t).priority];
+    const dueMs = (t) => t.due ? new Date(t.due).getTime() : Infinity;
+    by.todo.sort((a, b) => (rank(a) - rank(b)) || (dueMs(a) < dueMs(b) ? -1 : dueMs(a) > dueMs(b) ? 1 : 0) || a.title.localeCompare(b.title));
+    by.doing.sort((a, b) => String(a.boardAt || "").localeCompare(String(b.boardAt || "")));
+    by.done.sort((a, b) => String(b.boardAt || "").localeCompare(String(a.boardAt || "")));
+    $("board").innerHTML = COLS.map(c => {
+      const arr = by[c.k], key = "b:" + c.k;
+      const show = S.expanded.has(key) ? arr : arr.slice(0, LIMIT_COL[c.k]);
+      return `<section class="col" data-col="${c.k}" aria-label="${c.label}">
+        <div class="col-h" style="--cc:var(${c.color})"><i></i>${c.label}<span class="n">${arr.length}</span></div>
+        <div class="cards">${show.length ? show.map(t => cardHtml(t, c.k)).join("") : `<div class="col-empty">${EMPTY[c.k]}</div>`}
+        ${show.length < arr.length ? `<button class="more" data-expand="${key}">Show ${arr.length - show.length} more</button>` : ""}</div></section>`;
+    }).join("");
+  }
+  function moveCard(id, to){
+    const t = S.tasks.get(id);
+    if (!t || !COLS.some(c => c.k === to) || boardOf(t) === to) return;
+    const patch = {board: to, boardAt: new Date().toISOString()};
+    if (to === "todo") patch.boardNote = "";
+    write(id, patch, to === "doing" ? "Moved to In progress" : to === "done" ? "Moved to Done" : "Moved back to To do");
+  }
+
+  function render(){ renderSync(); renderView(); renderSummary(); renderOwners(); renderLanes(); renderPrio(); renderList(); renderRail(); renderBoard(); renderDrawer(); }
 
   /* ---------- writes ---------- */
   let toastTimer;
@@ -593,7 +720,7 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
 
   /* ---------- events ---------- */
   document.addEventListener("click", (ev) => {
-    const el = ev.target.closest("[data-star],[data-open],[data-lane],[data-owner],[data-prio],[data-quick],[data-expand],[data-close],[data-setprio],[data-setowner],[data-done],[data-undo]");
+    const el = ev.target.closest("[data-star],[data-view],[data-scope],[data-move],[data-reclaimdone],[data-open],[data-lane],[data-owner],[data-prio],[data-quick],[data-expand],[data-close],[data-setprio],[data-setowner],[data-setboard],[data-done],[data-undo]");
     if (!el) return;
     if (el.dataset.star !== undefined) {
       ev.stopPropagation();
@@ -603,13 +730,18 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
       write(t.id, {focus: !t.focus}, t.focus ? "Removed from today's focus" : "Added to today's focus");
       return;
     }
+    if (el.dataset.view !== undefined) return setView(el.dataset.view);
+    if (el.dataset.scope !== undefined) { S.scope = el.dataset.scope; pref.set("scope", S.scope); S.expanded.clear(); return renderBoard(); }
+    if (el.dataset.move !== undefined) { ev.stopPropagation(); return moveCard(el.dataset.id, el.dataset.move); }
+    if (el.dataset.reclaimdone !== undefined) { const rt = S.tasks.get(el.dataset.reclaimdone); if (rt) queue(rt, {status: "COMPLETE"}, "Queued to close in Reclaim"); return; }
     if (el.dataset.lane !== undefined) { S.lane = el.dataset.lane; S.quick = null; S.expanded.clear(); pref.set("lane", S.lane); return render(); }
     if (el.dataset.owner !== undefined) { S.owner = S.owner === el.dataset.owner ? "all" : el.dataset.owner; S.expanded.clear(); pref.set("owner", S.owner); return render(); }
     if (el.dataset.prio !== undefined) { const p = el.dataset.prio; S.prio.has(p) ? S.prio.delete(p) : S.prio.add(p); return render(); }
     if (el.dataset.quick !== undefined) { const q = el.dataset.quick || null; S.quick = S.quick === q ? null : q; if (!q) { S.lane = "all"; S.owner = "all"; S.prio.clear(); S.q = ""; $("q").value = ""; pref.set("lane","all"); pref.set("owner","all"); } return render(); }
-    if (el.dataset.expand !== undefined) { S.expanded.add(el.dataset.expand); return renderList(); }
+    if (el.dataset.expand !== undefined) { S.expanded.add(el.dataset.expand); renderList(); return renderBoard(); }
     if (el.dataset.close !== undefined) { S.open = null; return renderDrawer(); }
     const t = S.open && S.tasks.get(S.open);
+    if (el.dataset.setboard !== undefined && t) return moveCard(t.id, el.dataset.setboard);
     if (el.dataset.setowner !== undefined && t) return write(t.id, {owner: el.dataset.setowner}, `Moved to ${OWNERS[el.dataset.setowner].long}`);
     if (el.dataset.setprio !== undefined && t) return queue(t, {priority: el.dataset.setprio}, `Priority ${el.dataset.setprio} queued for Reclaim`);
     if (el.dataset.done !== undefined && t) return queue(t, {status: "COMPLETE"}, "Marked done. Queued for Reclaim");
@@ -623,6 +755,34 @@ textarea{width:100%;min-height:84px;border:1px solid var(--line);background:var(
   let qt;
   $("q").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; renderList(); }, 120); });
   $("sort").addEventListener("change", (e) => { S.sort = e.target.value; pref.set("sort", S.sort); S.expanded.clear(); renderList(); });
+
+  let dragId = null;
+  document.addEventListener("dragstart", (ev) => {
+    const c = ev.target.closest?.("[data-card]"); if (!c) return;
+    dragId = c.dataset.card;
+    try { ev.dataTransfer.setData("text/plain", dragId); ev.dataTransfer.effectAllowed = "move"; } catch {}
+    c.classList.add("dragging");
+  });
+  document.addEventListener("dragend", () => {
+    dragId = null;
+    document.querySelectorAll(".dragging,.over").forEach(n => n.classList.remove("dragging", "over"));
+  });
+  document.addEventListener("dragover", (ev) => {
+    const col = ev.target.closest?.("[data-col]"); if (!col || !dragId) return;
+    ev.preventDefault();
+    document.querySelectorAll(".col.over").forEach(n => { if (n !== col) n.classList.remove("over"); });
+    col.classList.add("over");
+  });
+  document.addEventListener("drop", (ev) => {
+    const col = ev.target.closest?.("[data-col]"); if (!col || !dragId) return;
+    ev.preventDefault();
+    const id = dragId; dragId = null; col.classList.remove("over");
+    moveCard(id, col.dataset.col);
+  });
+  window.addEventListener("hashchange", () => {
+    const v = location.hash === "#board" ? "board" : "tasks";
+    if (v !== S.view) { S.view = v; renderView(); renderBoard(); }
+  });
 
   render();
 
