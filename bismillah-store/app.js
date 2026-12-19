@@ -6,6 +6,7 @@
   const emojiOf = cat => (CATS.find(c => c.id === cat) || {}).emoji || "🥩";
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const wa = text => `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(text)}`;
+  const openExt = url => { const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); };
 
   // ---------- state ----------
   let cart = JSON.parse(localStorage.getItem("bm_cart") || "[]");
@@ -240,7 +241,7 @@
         const r = await fetch(w.signatureEndpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reference: checkout.ref, amountInCents: cents, currency: "COP" }) });
         const { signature } = await r.json();
         // aviso del pedido al negocio por WhatsApp en paralelo
-        window.open(wa(orderMessage()), "_blank");
+        openExt(wa(orderMessage()));
         const u = new URL("https://checkout.wompi.co/p/");
         u.search = new URLSearchParams({ "public-key": w.publicKey, currency: "COP", "amount-in-cents": cents, reference: checkout.ref, "signature:integrity": signature, "redirect-url": w.redirectUrl || location.href.split("#")[0], "customer-data:full-name": checkout.name, "customer-data:phone-number": checkout.phone.replace(/\D/g, "") }).toString();
         location.href = u.toString();
@@ -249,7 +250,7 @@
       }
       return;
     }
-    window.open(wa(orderMessage()), "_blank");
+    openExt(wa(orderMessage()));
     cart = []; save(); updateCount(); step = "done"; renderDrawer();
   }
 
